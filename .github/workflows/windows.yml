@@ -1,0 +1,26 @@
+name: Windows checks
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run input safety checks
+        shell: cmd
+        run: |
+          call build.cmd
+          if errorlevel 1 exit /b 1
+          start /wait "" KeyboardEngine.exe --self-test
+          if errorlevel 1 exit /b 1
+      - name: Test temporary FilterKeys changes in this disposable VM
+        shell: cmd
+        run: |
+          g++ -std=c++17 -O2 -static -DUNICODE -D_UNICODE runner.cpp app.o -lgdi32 -luser32 -o runner.exe || exit /b 1
+          runner.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-x64
+          path: KeyboardEngine.exe
+          retention-days: 2

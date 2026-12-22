@@ -22,7 +22,6 @@ constexpr wchar_t keys[] = L"WASDCVR123";
 bool held[10]{};
 DWORD down[10]{};
 unsigned taps = 0, ups = 0, last = 0;
-int tick = 0;
 bool readState(State &s) {
   FILTERKEYS f{};
   f.cbSize = sizeof f;
