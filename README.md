@@ -8,7 +8,22 @@
 
 Open the EXE as a normal user. No installation, account, startup task or service. This build is unsigned. Verify the SHA-256 against the release before opening. Leave Windows security protections enabled.
 
-## How to use it
+## Minecraft Java
+
+1. Close older versions of Keyboard Engine. Start Minecraft Java and get to its main menu. Open Keyboard Engine and select **Enable game mode**.
+2. Check that the name and process ID belong to your game before confirming. Detection accepts a single visible Java GLFW30 or LWJGL window. Custom launchers can use other names or classes. Close any extra Java games first.
+3. Return to Minecraft and leave Keyboard Engine running. While the selected game is in front, the utility requests Above Normal CPU priority. Switching away returns it to Normal. The activation count records successful switches to Above Normal. Focus is checked every half second, subject to Windows scheduling.
+4. Compare the same scene with and without the mode, using the same FPS cap and recording setup. Keep it only if frame pacing improves and audio and recording stay smooth. **Turn off** or close normally to end the session. If Keyboard Engine exits unexpectedly, restart Minecraft to clear any change.
+
+The mode can help when other programs compete for CPU time. It can also make competing tasks less responsive. Games already at a different priority are skipped. If the utility observes another priority change it stops managing that process. Windows has no atomic priority ownership check, so avoid two tools managing game priority at once. No High or Realtime mode, processor affinity edits, power plan changes or global timer tweaks.
+
+## Display and key timing
+
+Put this window on the monitor you use for the game. **Display settings** opens Windows Advanced Display. The app shows the desktop refresh interval and flags a faster progressive 32-bit mode if listed for the same resolution. Check the options Windows offers for your display. The app never changes the display mode. A refresh interval is only one component of input-to-screen time.
+
+Try the C and V keys in succession. The arrow shows the elapsed time between two different key presses within two seconds using Windows message timestamps. Peak held counts simultaneous keys among the ten shown. These are measures of your taps in this window, not game or device latency.
+
+## Filter Keys
 
 1. Check **First press**. If Filter Keys is off, displayed settings are inactive. If the active wait is already zero, there is nothing to remove.
 2. If Windows requires holding keys before accepting them, **Remove delay** offers a temporary change to 0 ms. This applies across Windows. Keep your existing setting if you use Slow Keys for accessibility.
@@ -25,7 +40,7 @@ This utility can remove an existing Windows acceptance wait. It cannot change me
 
 ## Build and test
 
-Use Windows x64 with MinGW-w64 GCC, g++ and windres on PATH. Run `build.cmd`, then `start /wait "" KeyboardEngine.exe --self-test` in Command Prompt. Check `echo %errorlevel%` for zero. The smoke test opens the real window, checks input counters and reset, closes and verifies Filter Keys stayed unchanged. The policy tests exercise changes in memory.
+Use Windows x64 with MinGW-w64 GCC, g++ and windres on PATH. Run `build.cmd`, then `start /wait "" KeyboardEngine.exe --self-test` in Command Prompt. Check `echo %errorlevel%` for zero. The smoke test opens the real window, checks input counters and reset, closes and verifies Filter Keys stayed unchanged. The policy tests exercise changes in memory. The separate runner.cpp integration test is for disposable GitHub-hosted Windows runners only. It exercises priority changes on itself and a temporary Filter Keys round trip. It is excluded from the distributed executable.
 
 [Windows FILTERKEYS documentation](https://learn.microsoft.com/windows/win32/api/winuser/ns-winuser-filterkeys) · [SystemParametersInfo](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-systemparametersinfow)
 

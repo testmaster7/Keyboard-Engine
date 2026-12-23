@@ -29,3 +29,16 @@ struct Lease {
       live = false;
   }
 };
+
+enum class Priority { normal, above, other };
+enum class Step { keep, raise, restore, stop };
+inline Step gameStep(bool live, bool focused, Priority observed) {
+  if (observed != (live ? Priority::above : Priority::normal))
+    return Step::stop;
+  if (live == focused)
+    return Step::keep;
+  return focused ? Step::raise : Step::restore;
+}
+inline unsigned switchGap(unsigned now, unsigned previous) {
+  return now - previous;
+}

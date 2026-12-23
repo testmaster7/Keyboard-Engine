@@ -2,6 +2,16 @@
 #include <cassert>
 #include <cstdio>
 int main() {
+  assert(gameStep(false, true, Priority::normal) == Step::raise);
+  assert(gameStep(true, false, Priority::above) == Step::restore);
+  assert(gameStep(true, true, Priority::above) == Step::keep);
+  assert(gameStep(false, false, Priority::normal) == Step::keep);
+  assert(gameStep(true, true, Priority::normal) == Step::stop);
+  assert(gameStep(false, true, Priority::above) == Step::stop);
+  for (bool live : {true, false})
+    for (bool fg : {true, false})
+      assert(gameStep(live, fg, Priority::other) == Step::stop);
+  assert(switchGap(15, 0xfffffffau) == 21);
   for (unsigned f = 0; f < 256; ++f)
     for (unsigned delay : {0u, 1u, 20000u, 20001u})
       for (unsigned bounce : {0u, 30u}) {

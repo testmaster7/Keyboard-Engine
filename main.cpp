@@ -1,8 +1,11 @@
 // Copyright 2026 K. See LICENSE.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#include "game.h"
+#include "monitor.h"
 #include "policy.h"
 #include <algorithm>
+#include <shellapi.h>
 #include <string>
 #include <windows.h>
 using std::to_wstring;
@@ -11,7 +14,23 @@ constexpr auto title = L"Keyboard Engine";
 constexpr auto ink = RGB(31, 32, 37), sub = RGB(84, 86, 97),
                bg = RGB(244, 245, 248), white = RGB(255, 255, 255),
                accent = RGB(95, 66, 187);
-HWND win, action, reset, about;
+HWND win, action, reset, about, mode, display;
+Session game;
+wstring screenInfo;
+int previous = -1;
+unsigned previousTime = 0, peak = 0;
+wstring transition = L"Try C then V";
+void gameUpdate() {
+  auto old = game.note;
+  game.poll();
+  if (old != game.note)
+    InvalidateRect(win, nullptr, FALSE);
+  auto text = game.process ? L"Turn off" : L"Enable game mode";
+  wchar_t buf[50]{};
+  GetWindowTextW(mode, buf, 50);
+  if (wcscmp(buf, text))
+    SetWindowTextW(mode, text);
+}
 HICON logo;
 int dpi;
 int px(int x) { return MulDiv(x, dpi, 96); }
@@ -142,11 +161,21 @@ void label(HDC dc, int x, int y, int w, int h, const wstring &str, int size,
 }
 wstring ms(unsigned val) { return to_wstring(val) + L" ms"; }
 void draw(HDC dc) {
-  box(dc, 0, 0, 620, 522, 0, bg);
+  box(dc, 0, 0, 620, 650, 0, bg);
   DrawIconEx(dc, px(24), px(6), logo, px(60), px(60), 0, nullptr, DI_NORMAL);
   label(dc, 96, 15, 320, 42, title, 25, ink, 700);
   label(dc, 422, 16, 170, 40, L"Created by K", 15, sub, 600, DT_RIGHT);
-  box(dc, 24, 76, 572, 220, 16, white);
+  box(dc, 24, 74, 572, 152, 16, white);
+  label(dc, 46, 89, 347, 33,
+        game.process && game.activations
+            ? L"Minecraft Java   /   " + to_wstring(game.activations) +
+                  (game.activations == 1 ? L" activation" : L" activations")
+            : L"Minecraft Java",
+        21, ink, 700);
+  label(dc, 46, 127, 524, 23, game.note, 14, game.process ? accent : sub, 500);
+  box(dc, 46, 161, 528, 1, 0, bg);
+  label(dc, 46, 174, 355, 34, screenInfo, 14, sub, 500);
+  box(dc, 24, 238, 572, 155, 16, white);
   bool on = ready && (current.flags & FKF_FILTERKEYSON);
   State p{};
   wstring status = !ready             ? L"Settings unavailable"
@@ -156,8 +185,8 @@ void draw(HDC dc) {
                    : !current.wait    ? L"No acceptance delay"
                    : plan(current, p) ? L"Acceptance delay detected"
                                       : L"Custom settings";
-  label(dc, 46, 94, 360, 32, status, 21, ink, 650);
-  label(dc, 46, 128, 524, 26,
+  label(dc, 46, 253, 360, 32, status, 19, ink, 650);
+  label(dc, 46, 290, 524, 26,
         !ready ? L"Read failed. Tuning is paused."
         : external
             ? L"External change detected. Your newer settings take priority."
@@ -175,29 +204,29 @@ void draw(HDC dc) {
                        current.bounce};
   for (int i = 0; i < 4; i++) {
     int x = 46 + i * 134;
-    label(dc, x, 169, 130, 20, captions[i], 13, sub);
-    label(dc, x, 190, 130, 30, ready ? ms(values[i]) : L"\u2014", 19,
+    label(dc, x, 328, 130, 20, captions[i], 13, sub);
+    label(dc, x, 349, 130, 30, ready ? ms(values[i]) : L"\u2014", 19,
           on ? ink : sub, 600);
   }
-  label(dc, 46, 241, 340, 33,
-        lease.live ? L"Original delay: " + ms(lease.before.wait)
-                   : L"Session only  /  No driver changes",
-        14, sub);
-  box(dc, 24, 312, 572, 150, 16, white);
-  label(dc, 46, 325, 250, 28, L"Key test", 18, ink, 600);
-  label(dc, 160, 325, 412, 28, L"Press the keys below with this window active.",
+  box(dc, 24, 406, 572, 182, 16, white);
+  label(dc, 46, 419, 250, 28, L"Key test", 18, ink, 600);
+  label(dc, 160, 419, 412, 28, L"Press the keys below with this window active.",
         14, sub, 400, DT_RIGHT);
   for (int i = 0; i < 10; i++) {
-    int x = 46 + 53 * i, y = 365 + (held[i] ? 3 : 0);
+    int x = 46 + 53 * i, y = 459 + (held[i] ? 3 : 0);
     box(dc, x, y, 46, 38, 7, held[i] ? accent : RGB(235, 236, 241));
     label(dc, x, y, 46, 38, wstring(1, keys[i]), 16, held[i] ? white : ink, 600,
           DT_CENTER);
   }
-  label(dc, 46, 412, 430, 35,
+  label(dc, 46, 504, 430, 35,
         to_wstring(taps) + L" presses     " + to_wstring(ups) +
             L" releases     Last hold: " + (ups ? ms(last) : L"\u2014"),
         14, sub);
-  label(dc, 28, 474, 420, 36, L"\u00a9 2026 K   /   v1.0.0   /   Offline", 13,
+  label(dc, 46, 541, 526, 28,
+        L"Peak held: " + to_wstring(peak) + L"     /     " + transition +
+            L"     /     Tap timing only",
+        14, sub);
+  label(dc, 28, 598, 420, 36, L"\u00a9 2026 K   /   v2.0.0   /   Offline", 13,
         sub);
 }
 void input(UINT msg, WPARAM key, LPARAM flags, DWORD time) {
@@ -207,6 +236,16 @@ void input(UINT msg, WPARAM key, LPARAM flags, DWORD time) {
         held[i] = true;
         down[i] = time;
         ++taps;
+        peak = std::max(peak, unsigned(std::count(held, held + 10, true)));
+        if (previous >= 0 && previous != i) {
+          auto elapsed = switchGap(time, previousTime);
+          transition = elapsed < 2000
+                           ? wstring(1, keys[previous]) + L" \u2192 " +
+                                 wstring(1, keys[i]) + L"  " + ms(elapsed)
+                           : L"Try C then V";
+        }
+        previous = i;
+        previousTime = time;
       } else if (msg == WM_KEYUP && held[i]) {
         held[i] = false;
         last = time - down[i];
@@ -218,6 +257,7 @@ void input(UINT msg, WPARAM key, LPARAM flags, DWORD time) {
     }
 }
 void clearKeys() {
+  previous = -1;
   for (bool &v : held)
     v = false;
   repaint();
@@ -230,10 +270,10 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     PAINTSTRUCT ps{};
     auto dest = BeginPaint(h, &ps);
     auto dc = CreateCompatibleDC(dest);
-    auto bmp = CreateCompatibleBitmap(dest, px(620), px(522));
+    auto bmp = CreateCompatibleBitmap(dest, px(620), px(650));
     auto old = SelectObject(dc, bmp);
     draw(dc);
-    BitBlt(dest, 0, 0, px(620), px(522), dc, 0, 0, SRCCOPY);
+    BitBlt(dest, 0, 0, px(620), px(650), dc, 0, 0, SRCCOPY);
     SelectObject(dc, old);
     DeleteObject(bmp);
     DeleteDC(dc);
@@ -244,9 +284,10 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     auto d = reinterpret_cast<DRAWITEMSTRUCT *>(l);
     if (d->CtlType != ODT_BUTTON)
       break;
-    bool primary = d->hwndItem == action,
+    bool primary = (d->hwndItem == action || d->hwndItem == mode),
          disabled = d->itemState & ODS_DISABLED;
-    int width = primary ? 164 : 96, height = primary ? 38 : 32;
+    int width = primary || d->hwndItem == display ? 164 : 96,
+        height = primary ? 38 : 32;
     wchar_t text[64]{};
     GetWindowTextW(d->hwndItem, text, 64);
     box(d->hDC, 0, 0, width, height, 8,
@@ -267,7 +308,17 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return TRUE;
   }
   case WM_TIMER:
-    scan();
+    if (w == 1)
+      scan();
+    if (w == 2)
+      gameUpdate();
+    return 0;
+  case WM_EXITSIZEMOVE:
+  case WM_DISPLAYCHANGE:
+    if (win) {
+      screenInfo = displayInfo(win);
+      repaint();
+    }
     return 0;
   case WM_ACTIVATE:
     if (LOWORD(w) == WA_INACTIVE)
@@ -276,16 +327,28 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
   case WM_COMMAND:
     if (HIWORD(w) != BN_CLICKED)
       break;
+    if ((HWND)l == mode) {
+      toggleGame(h, game);
+      gameUpdate();
+      repaint();
+    }
+    if ((HWND)l == display) {
+      if ((INT_PTR)ShellExecuteW(h, L"open", L"ms-settings:display-advanced",
+                                 nullptr, nullptr, SW_SHOWNORMAL) <= 32)
+        MessageBoxW(h, L"Open Settings > System > Display > Advanced display.",
+                    title, MB_OK);
+    }
     if ((HWND)l == action)
       change();
     if ((HWND)l == reset) {
-      taps = ups = last = 0;
+      taps = ups = last = peak = 0;
+      transition = L"Try C then V";
       clearKeys();
     }
     if ((HWND)l == about)
       MessageBoxW(
           h,
-          L"Keyboard Engine 1.0.0\nCreated by K\n\n\u00a9 2026 K. All rights "
+          L"Keyboard Engine 2.0.0\nCreated by K\n\n\u00a9 2026 K. All rights "
           L"reserved.\nPersonal use only. No redistribution, modification, "
           L"resale or false attribution without written permission from K, "
           L"subject to applicable law and GitHub terms. Provided as is. See "
@@ -296,6 +359,12 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
           title, MB_OK);
     return 0;
   case WM_CLOSE:
+    if (!game.stop() &&
+        MessageBoxW(h,
+                    L"Priority restore could not be verified. Restart "
+                    L"Minecraft to reset it. Close anyway?",
+                    title, MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES)
+      return 0;
     if (!restore() &&
         MessageBoxW(h,
                     L"Windows did not confirm restoration. Close anyway? Sign "
@@ -331,7 +400,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   RECT area{};
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
   if (area.bottom > area.top)
-    dpi = std::min(dpi, int((area.bottom - area.top) * 96 / 580));
+    dpi = std::min(dpi, int((area.bottom - area.top) * 96 / 725));
   logo = (HICON)LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, px(60),
                            px(60), 0);
   WNDCLASSW wc{};
@@ -343,17 +412,20 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
   if (!logo || !RegisterClassW(&wc))
     return 2;
   DWORD style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
-  RECT r{0, 0, px(620), px(522)};
+  RECT r{0, 0, px(620), px(650)};
   AdjustWindowRect(&r, style, FALSE);
   win = CreateWindowW(wc.lpszClassName, title, style, CW_USEDEFAULT,
                       CW_USEDEFAULT, r.right - r.left, r.bottom - r.top,
                       nullptr, nullptr, inst, nullptr);
   if (!win)
     return 3;
-  action = button(101, L"Remove delay", 410, 238, 164, 38);
-  reset = button(102, L"Reset", 478, 414, 96, 32);
-  about = button(103, L"License", 498, 476, 96, 32);
-  if (!action || !reset || !about)
+  action = button(101, L"Remove delay", 410, 250, 164, 38);
+  reset = button(102, L"Reset", 478, 504, 96, 32);
+  about = button(103, L"License", 498, 600, 96, 32);
+  screenInfo = displayInfo(win);
+  mode = button(104, L"Enable game mode", 410, 87, 164, 38);
+  display = button(105, L"Display settings", 410, 175, 164, 32);
+  if (!action || !reset || !about || !mode || !display)
     return 4;
   scan();
   ShowWindow(win, test ? SW_SHOWNOACTIVATE : show);
@@ -367,6 +439,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     input(WM_KEYUP, 'W', 0, 149);
     if (taps != 1 || ups != 1 || last != 49 || held[0])
       return 6;
+    input(WM_KEYDOWN, 'C', 0, 300);
+    input(WM_KEYDOWN, 'V', 0, 352);
+    if (peak != 2 || transition.find(L"52 ms") == wstring::npos ||
+        screenInfo.empty())
+      return 9;
+    clearKeys();
+    if (held[4] || held[5] || previous != -1)
+      return 10;
     SendMessageW(reset, BM_CLICK, 0, 0);
     if (taps || ups)
       return 7;
@@ -374,7 +454,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, LPWSTR args, int show) {
     State after{};
     return !IsWindow(win) && readState(after) && after == original ? 0 : 8;
   }
-  SetTimer(win, 1, 1500, nullptr);
+  if (!SetTimer(win, 1, 1500, nullptr) || !SetTimer(win, 2, 500, nullptr))
+    return 11;
   MSG msg{};
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
     if ((msg.message == WM_KEYDOWN || msg.message == WM_KEYUP) &&
